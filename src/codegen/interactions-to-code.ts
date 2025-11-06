@@ -192,7 +192,7 @@ export const convertInteractionsToCode = (
 	const ungroupedLines: GeneratedCodeLine[] = [];
 
 	// Group only valid pairs
-	interactionCodePairs.forEach(({ interaction, codeLine }) => {
+	for (const { interaction, codeLine } of interactionCodePairs) {
 		if (interaction.stepDescription) {
 			if (!steps[interaction.stepDescription]) {
 				steps[interaction.stepDescription] = [];
@@ -201,7 +201,7 @@ export const convertInteractionsToCode = (
 		} else {
 			ungroupedLines.push(codeLine);
 		}
-	});
+	}
 
 	// Add steps and ungrouped lines to play function
 	if (Object.keys(steps).length > 0) {
