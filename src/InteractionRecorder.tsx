@@ -7,11 +7,14 @@ import { useChannel, useStorybookApi } from 'storybook/manager-api';
 import { useDebounce } from 'use-debounce';
 import { CodeBlock } from './CodeBlock';
 import { SaveStoryButton } from './SaveStory';
+import { StepManager } from './StepManager';
 import { combineInteractions } from './codegen/combine-interactions';
 import { convertInteractionsToCode } from './codegen/interactions-to-code';
 import { EVENTS } from './constants';
 import {
 	type Interaction,
+	type StoredInteraction,
+	useCurrentStep,
 	useInteractions,
 	useIsAsserting,
 	useIsRecording,
@@ -37,11 +40,23 @@ export const InteractionRecorder = () => {
 	const [isRecording, setIsRecording] = useIsRecording();
 	const [isAsserting, setIsAsserting] = useIsAsserting();
 
+	const [currentStep] = useCurrentStep();
+	const currentStepRef = useRef(currentStep);
+
+	// Always keep ref up to date
+	useEffect(() => {
+		currentStepRef.current = currentStep;
+	}, [currentStep]);
+
 	useChannel({
 		[EVENTS.INTERACTION]: (interaction: Interaction) => {
+			const interactionWithStep: StoredInteraction = {
+				...interaction,
+				stepDescription: currentStepRef.current?.description,
+			};
 			setInteractions((prevInteractions) =>
 				JSON.stringify(
-					combineInteractions(interaction, JSON.parse(prevInteractions)),
+					combineInteractions(interactionWithStep, JSON.parse(prevInteractions)),
 				),
 			);
 		},
@@ -131,6 +146,7 @@ export const InteractionRecorder = () => {
 									Stop recording
 								</StyledButtonSmallContent>
 							</StyledButton>
+							<StepManager isRecording={isRecording} />
 
 							<AssertionButton
 								disabled={!isRecording}

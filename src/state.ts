@@ -41,16 +41,42 @@ export type InteractionEvent =
 	| FocusEvent
 	| AssertionEvent;
 
+export type StepInfo = {
+	id: string;
+	description: string;
+};
+
+export type Step = {
+	description: string;
+	interactions: Interaction[];
+};
+
 export type Interaction = {
 	elementQuery: ElementQuery;
 	event: InteractionEvent;
+	stepId?: string; // Optional ID to group interactions into steps
 };
 
-// Interactions are stored as stringified Interaction[],
+// Store step information separately
+export const useSteps = () =>
+	useAddonState<StepInfo[]>(`${ADDON_ID}/steps`, []);
+
+// Steps and Interactions are stored as stringified arrays,
 // because latest storybook has some issues with storing objects in addon state,
 // where whenever you update the array, if number of elements are same, it doesn't trigger re-render
+export type StoredInteraction = Interaction & {
+	stepDescription?: string;
+};
+
 export const useInteractions = () =>
 	useAddonState<string>(ADDON_ID, JSON.stringify([]));
+
+export const CURRENT_STEP_KEY = `${ADDON_ID}/current-step`;
+export const useCurrentStep = () =>
+	useAddonState<{ id: string; description: string } | null>(
+		CURRENT_STEP_KEY,
+		null,
+	);
 
 export const useIsRecording = () => {
 	const [globals, setGlobals] = useGlobals();

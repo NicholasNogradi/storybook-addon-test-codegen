@@ -51,9 +51,12 @@ export const withInteractionRecorder: DecoratorFunction = (
 				return;
 			}
 
+			const currentStepId = (window as any).__currentStepId;
+
 			const listenerEvent: Interaction = {
 				elementQuery,
 				event: interactionEvent,
+				stepId: currentStepId,
 			};
 
 			emit(EVENTS.INTERACTION, listenerEvent);

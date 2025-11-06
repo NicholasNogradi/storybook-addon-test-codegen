@@ -9,6 +9,8 @@ export const EVENTS = {
 	INTERACTION: `${ADDON_ID}/interaction`,
 	SAVE_NEW_STORY_REQUEST: `${ADDON_ID}/save-new-story-request`,
 	SAVE_NEW_STORY_RESPONSE: `${ADDON_ID}/save-new-story-response`,
+	START_STEP: `${ADDON_ID}/start-step`,
+	END_STEP: `${ADDON_ID}/end-step`,
 };
 
 export const DOM_EVENTS = [

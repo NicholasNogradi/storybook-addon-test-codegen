@@ -1,15 +1,17 @@
-import type { Interaction } from '../state';
+import type { Interaction, StoredInteraction } from '../state';
 import { argsToString, wrapInQuotes } from './args-to-string';
 
 const EVENT_TO_USER_EVENT = {
 	click: 'click',
 	dblclick: 'dblClick',
 	keydown: 'keyboard',
+	keyup: 'keyup',
 	type: 'type',
 	select: 'selectOptions',
 	upload: 'upload',
 	focus: 'focus',
-};
+	assertion: 'assertion',
+} as const;
 
 export type Warning = 'ROLE_WITHOUT_NAME' | 'QUERY_SELECTOR' | 'TEST_ID';
 
@@ -24,13 +26,17 @@ export type GeneratedCode = {
 };
 
 export const convertInteractionsToCode = (
-	interactions: Interaction[],
+	interactions: StoredInteraction[],
 	hasTypescript: boolean,
 ): GeneratedCode => {
-	const codeLines: GeneratedCodeLine[] = [];
 	let usesBody = false;
 	let usesCanvas = false;
 	let needsExpect = false;
+	// Pair only valid codeLines with their interactions
+	const interactionCodePairs: {
+		interaction: StoredInteraction;
+		codeLine: GeneratedCodeLine;
+	}[] = [];
 
 	for (const interaction of interactions) {
 		const { event } = interaction;
@@ -69,9 +75,12 @@ export const convertInteractionsToCode = (
 				usesCanvas = true;
 			}
 
-			codeLines.push({
-				text: `await waitFor(() => ${assertCode})`,
-				warning,
+			interactionCodePairs.push({
+				interaction,
+				codeLine: {
+					text: `await waitFor(() => ${assertCode})`,
+					warning,
+				},
 			});
 
 			continue;
@@ -118,19 +127,25 @@ export const convertInteractionsToCode = (
 		}
 
 		if (assertion) {
-			codeLines.push({
-				text: assertion,
-				warning,
+			interactionCodePairs.push({
+				interaction,
+				codeLine: {
+					text: assertion,
+					warning,
+				},
 			});
 			needsExpect = true;
 		}
-		codeLines.push({
-			text: `${beginning}(${queryString}${valueStr});`,
-			warning,
+		interactionCodePairs.push({
+			interaction,
+			codeLine: {
+				text: `${beginning}(${queryString}${valueStr});`,
+				warning,
+			},
 		});
 	}
 
-	if (!codeLines.length) {
+	if (!interactionCodePairs.length) {
 		return {
 			imports: [],
 			play: [],
@@ -150,7 +165,7 @@ export const convertInteractionsToCode = (
 
 	const play: GeneratedCodeLine[] = [
 		{
-			text: 'play: async ({ canvasElement }) => {',
+			text: 'play: async ({ canvasElement, step }) => {',
 		},
 	];
 
@@ -172,13 +187,60 @@ export const convertInteractionsToCode = (
 		}
 	}
 
-	play.push(
-		...codeLines.map((codeLine) => ({
-			text: tab(codeLine.text),
-			warning: codeLine.warning,
-		})),
-		{ text: '}' },
-	);
+	// Group interactions by step description
+	const steps: { [description: string]: GeneratedCodeLine[] } = {};
+	const ungroupedLines: GeneratedCodeLine[] = [];
+
+	// Group only valid pairs
+	interactionCodePairs.forEach(({ interaction, codeLine }) => {
+		if (interaction.stepDescription) {
+			if (!steps[interaction.stepDescription]) {
+				steps[interaction.stepDescription] = [];
+			}
+			steps[interaction.stepDescription].push(codeLine);
+		} else {
+			ungroupedLines.push(codeLine);
+		}
+	});
+
+	// Add steps and ungrouped lines to play function
+	if (Object.keys(steps).length > 0) {
+		// Add grouped steps
+		for (const description of Object.keys(steps)) {
+			play.push({
+				text: tab(`await step('${description}', async () => {`),
+			});
+			play.push(
+				...steps[description].map((line) => ({
+					text: tab(tab(line.text)),
+					warning: line.warning,
+				})),
+			);
+			play.push({
+				text: tab('});'),
+			});
+		}
+
+		// Add any ungrouped lines after the steps
+		if (ungroupedLines.length > 0) {
+			play.push(
+				...ungroupedLines.map((line) => ({
+					text: tab(line.text),
+					warning: line.warning,
+				})),
+			);
+		}
+	} else {
+		// If no steps defined, add all lines directly
+		play.push(
+			...interactionCodePairs.map(({ codeLine }) => ({
+				text: tab(codeLine.text),
+				warning: codeLine.warning,
+			})),
+		);
+	}
+
+	play.push({ text: '}' });
 
 	return {
 		imports: [
